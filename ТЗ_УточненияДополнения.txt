@@ -1,0 +1,47 @@
+# Уточнения и дополнения к ТЗ (WebsiteTypeIdentifier)
+
+Журнал ведётся с 2026-12-20. Сюда фиксируются все решения, принятые в процессе
+разработки, которых нет в исходном ТЗ или которые уточняют его.
+
+## 2026-12-20. Стартовые уточнения (согласованы с заказчиком)
+
+1. **LLM.** В ТЗ одновременно указаны OpenAI API, DeepSeek 4.1-flash и дефолт
+   `gpt-4o-mini`. Решение: работаем через **Ollama Cloud** (OpenAI-совместимый
+   endpoint `https://ollama.com/v1`), как в проекте `TelegramBot_Ai_Helper`.
+   Модель — `deepseek-v4.1-flash:1017`. Ключ Ollama Cloud берётся из
+   `D:\My_AI_Projects\DeepSeekProjects\TelegramCookingRecipeBot-v2\.env`
+   (с разрешения заказчика). В конструкторе `LLMClient` дефолт остаётся
+   `gpt-4o-mini` (как требует ТЗ), фактическая модель задаётся в `.env`
+   (`MODEL`).
+2. **`reasoning_effort`.** Передаём `reasoning_effort: "none"` через
+   `extra_body` (как в `TelegramBot_Ai_Helper`): иначе бюджет токенов уходит
+   в рассуждения и `content` может прийти пустым. Настраивается в `.env`.
+3. **`jsonStandard` в `/chat-json`.** Решение: это необязательная текстовая
+   подсказка формата (JSON Schema или пример). Она добавляется в системный
+   промпт, плюс запрос идёт с `response_format={"type": "json_object"}`;
+   если провайдер не поддерживает `response_format`, клиент повторяет запрос
+   без него. Ответ разбирается устойчиво: снимаются markdown-обёртки,
+   при необходимости вырезается первый JSON-объект.
+4. **«итоговый анализ + посты».** «Посты» — опечатка. API возвращает только
+   `final_analysis` (без отдельного поля «посты»).
+5. **GitHub.** Публичный репозиторий
+   `https://github.com/AndreyVasilchenko/Web_WebsiteTypeIdentifier`,
+   ветка `master`, как в соседних проектах.
+6. **Сервер.** VPS `194.36.177.199` (Ubuntu 24.04, Docker 29.10.2), вход
+   `root` по ключу `~/.ssh/docker_vps_ed25519`. Схема деплоя — как в
+   предыдущих проектах: сборка образов локально → push в Docker Hub →
+   `docker pull` и запуск на сервере.
+7. **Docker Hub.** Образы публичные:
+   `andreyvvv/website-type-identifier-backend` и
+   `andreyvvv/website-type-identifier-frontend`.
+8. **Порты.** Frontend — `5173`, backend — `8000` (снаружи и внутри).
+9. **SSRF-защита.** Включена: скачивание разрешено только по http/https и
+   только на публичные IP. Отключается переменной `ALLOW_PRIVATE_URLS=true`
+   (для локальной отладки).
+10. **`--reload` в контейнере.** Оставлен строго по ТЗ, хотя это dev-режим.
+11. **Структура.** `backend/` и `frontend/` — отдельные папки; общий
+    `docker-compose.yml` в корне; секреты — в корневом `.env` (в репозиторий
+    не попадает).
+12. **Python.** В контейнере — `python:3.11-slim` (по ТЗ), локально —
+    Python 3.12 (системный 3.14 и глобальный `PYTHONPATH` на этой машине
+    ломают venv).
