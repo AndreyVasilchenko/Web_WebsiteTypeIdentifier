@@ -25,7 +25,7 @@
 | `docker-compose.yml` | образы без сборки, сеть с фиксированным IP бэкенда `172.31.250.10` |
 | `.env` | секреты LLM, права `600`; в образы не попадает |
 | Образ backend | `andreyvvv/website-type-identifier-backend:latest` (публичный) |
-| Digest backend | `sha256:4be80a64ab20b872a418cdebeed71bbddd506f8bf918c8bb9e842a054180f8b1` |
+| Digest backend | `sha256:1a5e7c8f3046ccb536cc68ce04d872b787efc699fac9689e59e508d0b0d77034` |
 | Образ frontend | `andreyvvv/website-type-identifier-frontend:latest` (публичный) |
 | Digest frontend | `sha256:45b0ba696a6f7eedcc4fd91be1895af3ffa76809e58080372da981caa837a269` |
 | Контейнеры | `wti-backend` (`8000:8000`), `wti-frontend` (`5173:5173`), `--restart unless-stopped` |
@@ -68,3 +68,13 @@ docker compose up -d
 - Для локальной сборки на этой машине использовалось зеркало PyPI
   (`PIP_INDEX_URL`), потому что pypi.org недоступен из контейнеров; на сервере
   образ уже собран, зеркало не используется.
+
+## Обновление 2026-12-20: страницы без видимого текста
+
+При проверке `https://www.reg.ru/` выяснилось, что сайт отдаёт антибот-заглушку
+(200 OK, внутри только JS-проверка) — сервис возвращал ошибку «не осталось
+текста». Добавлена обработка: если текста меньше `MIN_TEXT_CHARS` (80 знаков),
+используются `title`/`description`, иначе возвращается HTTP 400 с понятным
+объяснением. Образ backend пересобран и опубликован (digest `sha256:1a5e7c8f…`),
+на сервере выполнен `redeploy.sh`; frontend не менялся.
+Проверено: reg.ru → HTTP 400 с объяснением, example.com → HTTP 200 с анализом.

@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 MAX_STEPS = 6
 DEFAULT_PAGE_TEXT_LIMIT = 15000
 DEFAULT_FETCH_TIMEOUT = 20.0
+DEFAULT_MIN_TEXT_CHARS = 80
 
 REQUEST_HEADERS = {
     "User-Agent": (
@@ -84,6 +85,11 @@ def _page_text_limit() -> int:
 
 def _fetch_timeout() -> float:
     return float(os.getenv("FETCH_TIMEOUT", str(DEFAULT_FETCH_TIMEOUT)))
+
+
+def _min_text_chars() -> int:
+    """Минимум знаков текста, чтобы страница считалась пригодной для анализа."""
+    return int(os.getenv("MIN_TEXT_CHARS", str(DEFAULT_MIN_TEXT_CHARS)))
 
 
 def _allow_private_urls() -> bool:
@@ -176,6 +182,49 @@ def extract_text(html: str) -> str:
     return cleaned
 
 
+def extract_meta_text(html: str) -> str:
+    """Достаёт title и описания из meta — резерв, если видимого текста нет.
+
+    Так бывает у страниц, которые целиком собираются JavaScript: в HTML
+    остаются только заголовок и метаданные.
+    """
+    try:
+        soup = BeautifulSoup(html, "html.parser")
+    except Exception:  # pragma: no cover - защитный сценарий
+        return ""
+
+    parts: List[str] = []
+    if soup.title:
+        title = soup.title.get_text(" ", strip=True)
+        if title:
+            parts.append(title)
+
+    meta_variants = (
+        {"name": "description"},
+        {"property": "og:description"},
+        {"name": "og:description"},
+    )
+    for attrs in meta_variants:
+        tag = soup.find("meta", attrs=attrs)
+        if tag:
+            content = str(tag.get("content") or "").strip()
+            if content:
+                parts.append(content)
+
+    # Убираем дубли, сохраняя порядок.
+    unique = list(dict.fromkeys(parts))
+    return "\n".join(unique)[: _page_text_limit()]
+
+
+def empty_page_error() -> SiteFetchError:
+    """Понятная ошибка для страниц без видимого текста."""
+    return SiteFetchError(
+        "Сайт вернул страницу без видимого текста: контент загружается через "
+        "JavaScript или включена защита от ботов. Без браузера такую страницу "
+        "проанализировать нельзя. Попробуйте другую страницу сайта или другой сайт."
+    )
+
+
 def _plan_steps(client: LLMClient, text: str) -> List[str]:
     """Получает у LLM план анализа и нормализует список шагов."""
     try:
@@ -228,8 +277,30 @@ def analyze_site(url: str, client: Optional[LLMClient] = None) -> Dict[str, Any]
 
     html = fetch_html(url)
     text = extract_text(html)
-    if not text:
-        raise SiteFetchError("На странице не осталось текста после очистки HTML.")
+    min_chars = _min_text_chars()
+    if len(text) < min_chars:
+        # Видимого текста мало или нет: возможно, страница собирается JavaScript.
+        # Добавляем заголовок и метаданные, а если и их не хватает — объясняем причину.
+        meta_text = extract_meta_text(html)
+        merged_lines = list(
+            dict.fromkeys([*text.splitlines(), *meta_text.splitlines()])
+        )
+        merged = "\n".join(line for line in merged_lines if line).strip()
+        if len(merged) >= min_chars:
+            logger.info(
+                "У %s мало видимого текста, добавляем title/description (итого %s символов)",
+                url,
+                len(merged),
+            )
+            text = merged
+        else:
+            logger.info(
+                "Страница %s непригодна для анализа: текста %s символов, с метаданными %s",
+                url,
+                len(text),
+                len(merged),
+            )
+            raise empty_page_error()
 
     steps = _plan_steps(llm, text)
 
