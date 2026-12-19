@@ -1,0 +1,161 @@
+# Website Type Identifier
+
+AI-агент, который определяет **тип сайта** (лендинг, блог, интернет-магазин,
+маркетплейс, SaaS, форум, новостной портал и т.п.) по тексту страницы и
+объясняет сделанный вывод.
+
+Пользователь вставляет ссылку → backend скачивает HTML, очищает его от тегов,
+просит LLM составить план анализа, выполняет каждый шаг отдельным запросом и
+объединяет результаты в итоговый анализ. Frontend показывает план, промежуточные
+результаты и итоговые карточки с анимацией.
+
+**LLM:** DeepSeek 4.1-flash через Ollama Cloud (OpenAI-совместимый API
+`https://ollama.com/v1`), модель `deepseek-v4.1-flash:1017`.
+
+## Стек
+
+| Часть | Технологии |
+|---|---|
+| Backend | Python 3.11+ (в контейнере — 3.11), FastAPI, Uvicorn, OpenAI SDK, httpx, BeautifulSoup4, python-dotenv |
+| Frontend | React 18, Vite, TypeScript, Tailwind CSS, Framer Motion, Axios |
+| Инфраструктура | Docker, Docker Compose, Ollama Cloud |
+
+## Структура проекта
+
+```
+backend/
+  app/
+    main.py                  # FastAPI-приложение, CORS, /health
+    routers/llm.py           # /chat, /chat-with-system, /chat-json, /analyze-site
+    services/llm_client.py   # LLMClient для OpenAI-совместимого API
+    services/analyzer.py     # скачивание, очистка HTML, цепочка анализа
+  requirements.txt
+  Dockerfile
+frontend/
+  src/App.tsx                # интерфейс: форма, лоадер, карточки результата
+  src/components/            # Loader, ResultCard
+  src/api.ts                 # Axios-клиент и обработка ошибок
+  Dockerfile
+docker-compose.yml           # backend + frontend
+.env.example                 # шаблон переменных окружения
+ТЗ_УточненияДополнения.txt   # журнал решений и уточнений к ТЗ
+```
+
+## Быстрый старт (локально, без Docker)
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Откройте `http://localhost:5173`. Vite проксирует `/analyze-site` на
+`http://localhost:8000` (переопределяется переменной `VITE_API_PROXY_TARGET`).
+
+### Переменные окружения
+
+Скопируйте `.env.example` в `.env` в корне проекта и заполните:
+
+| Переменная | Назначение | По умолчанию |
+|---|---|---|
+| `BASE_URL` | OpenAI-совместимый endpoint | `https://ollama.com/v1` |
+| `API_KEY` | ключ Ollama Cloud | — |
+| `MODEL` | имя модели | `deepseek-v4.1-flash:1017` |
+| `REASONING_EFFORT` | `none` отключает рассуждения | `none` |
+| `MAX_TOKENS` | лимит ответа модели | `4096` |
+| `REQUEST_TIMEOUT` | таймаут запроса к LLM, сек | `120` |
+| `LLM_RETRY_ATTEMPTS` | число попыток при ошибках | `3` |
+| `FETCH_TIMEOUT` | таймаут скачивания сайта, сек | `20` |
+| `PAGE_TEXT_LIMIT` | максимум символов текста страницы | `15000` |
+| `ALLOW_PRIVATE_URLS` | разрешить localhost/приватные IP | `false` |
+| `CORS_ORIGINS` | список origin через запятую или `*` | `*` |
+| `BACKEND_PORT` | порт backend на хосте (compose) | `8000` |
+| `FRONTEND_PORT` | порт frontend на хосте (compose) | `5173` |
+| `PIP_INDEX_URL` | индекс PyPI при сборке образа | `https://pypi.org/simple` |
+
+## Запуск в Docker
+
+```bash
+docker compose up -d --build
+```
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8000` (документация Swagger — `http://localhost:8000/docs`)
+
+Если порт 8000 на машине занят, задайте в `.env` `BACKEND_PORT=8010` — снаружи
+backend будет доступен на 8010, внутри контейнера останется 8000.
+
+## API
+
+### `POST /analyze-site`
+
+```json
+{ "url": "https://example.com" }
+```
+
+Ответ:
+
+```json
+{
+  "url": "https://example.com",
+  "steps": ["шаг 1", "шаг 2", "..."],
+  "intermediate_results": [
+    { "step": "шаг 1", "result": "вывод по шагу 1" }
+  ],
+  "final_analysis": {
+    "type": "интернет-магазин",
+    "reason": "почему выбран этот тип",
+    "analysis": "краткий анализ",
+    "conclusions": ["вывод 1", "вывод 2"],
+    "examples": [{ "title": "пример", "description": "пояснение" }]
+  }
+}
+```
+
+Ошибки скачивания/парсинга → **HTTP 400**, ошибки LLM → **HTTP 502**.
+
+### Прочие ручки
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/chat` | простой запрос: `{ "prompt": "..." }` |
+| POST | `/chat-with-system` | `{ "system_prompt": "...", "user_prompt": "..." }` |
+| POST | `/chat-json` | то же + необязательный `jsonStandard` |
+| GET | `/health` | проверка живости |
+
+## Особенности реализации
+
+- **SSRF-защита:** разрешены только `http/https` и публичные IP; запросы к
+  localhost/приватным адресам блокируются (отключается `ALLOW_PRIVATE_URLS=true`).
+- **Повторы:** LLM-запросы повторяются до 3 раз с задержкой; при невалидном JSON
+  запрос повторяется. Если провайдер не поддерживает `response_format`, клиент
+  автоматически повторяет запрос без него.
+- **`reasoning_effort: none`** обязателен для DeepSeek-flash: иначе бюджет
+  токенов уходит в рассуждения.
+- Промежуточные результаты хранятся в памяти и возвращаются клиенту.
+
+## Деплой
+
+Сервис развёрнут на VPS: **http://194.36.177.199:5173**
+
+Подробности — в `DEPLOY_REPORT.md`, история разработки — в
+`ОПИСАНИЕ_ПРОЕКТА.md`.
+
+## Ограничения
+
+- SPA-сайты (React/Vue без SSR) скачиваются почти пустыми: GET не выполняет JS.
+- Анализ занимает 10–60 секунд в зависимости от числа шагов и скорости модели.
+- Тип сайта определяет LLM по тексту — возможны ошибки на нестандартных страницах.

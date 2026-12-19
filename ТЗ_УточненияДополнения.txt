@@ -45,3 +45,31 @@
 12. **Python.** В контейнере — `python:3.11-slim` (по ТЗ), локально —
     Python 3.12 (системный 3.14 и глобальный `PYTHONPATH` на этой машине
     ломают venv).
+
+## 2026-12-20. Дополнения по ходу разработки
+
+13. **Порт 8000 на локальной машине занят** сторонним сервисом. В
+    `docker-compose.yml` добавлены переменные `BACKEND_PORT`/`FRONTEND_PORT`:
+    локально `BACKEND_PORT=8010`, по умолчанию (и на сервере) — 8000/5173.
+14. **pypi.org недоступен из контейнеров на этой машине** (SSL-таймаут к
+    серверам Fastly; остальные HTTPS-хосты работают). В Dockerfile добавлен
+    параметр сборки `PIP_INDEX_URL`; локально используется зеркало
+    `https://mirrors.aliyun.com/pypi/simple/`, на сервере — официальный PyPI.
+15. **Vite-прокси периодически не резолвил имя `backend`** (EAI_AGAIN в
+    Docker Desktop). Бэкенду назначен фиксированный IP `172.31.250.10` в сети
+    compose, прокси ходит по IP.
+16. **`jsonStandard`** реализован как подсказка формата (JSON Schema или
+    пример), добавляемая в системный промпт; запрос идёт с
+    `response_format={"type": "json_object"}`, при отказе провайдера —
+    автоматический повтор без него. Ответ разбирается устойчиво, при
+    невалидном JSON запрос повторяется.
+17. **Деплой выполнен 2026-12-20** на VPS `194.36.177.199`:
+    фронтенд — `http://194.36.177.199:5173`, API — `http://194.36.177.199:8000`.
+    Каталог `/opt/websitetypeidentifier`, образы в Docker Hub:
+    `andreyvvv/website-type-identifier-backend` и
+    `andreyvvv/website-type-identifier-frontend` (оба публичные).
+    Подробности — в `DEPLOY_REPORT.md`.
+18. **Репозиторий GitHub:** https://github.com/AndreyVasilchenko/Web_WebsiteTypeIdentifier
+    (публичный, ветка `master`).
+19. **Документация:** добавлены `README.md`, `ОПИСАНИЕ_ПРОЕКТА.md`
+    (что сделано и как шёл процесс) и `DEPLOY_REPORT.md`.
