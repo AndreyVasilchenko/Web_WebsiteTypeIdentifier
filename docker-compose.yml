@@ -1,0 +1,38 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      args:
+        # На сервере по умолчанию официальный PyPI; локально можно задать зеркало
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: andreyvvv/website-type-identifier-backend:latest
+    container_name: wti-backend
+    env_file:
+      - .env
+    ports:
+      # По умолчанию 8000, как в ТЗ; на локальной машине порт занят — BACKEND_PORT=8010
+      - "${BACKEND_PORT:-8000}:8000"
+    networks:
+      default:
+        # Фиксированный IP: Vite-прокси не зависит от DNS Docker
+        ipv4_address: 172.31.250.10
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    image: andreyvvv/website-type-identifier-frontend:latest
+    container_name: wti-frontend
+    environment:
+      # Vite проксирует /analyze-site на бэкенд внутри Docker-сети
+      VITE_API_PROXY_TARGET: http://172.31.250.10:8000
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
