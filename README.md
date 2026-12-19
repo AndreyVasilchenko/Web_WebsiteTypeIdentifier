@@ -38,7 +38,6 @@ frontend/
   Dockerfile
 docker-compose.yml           # backend + frontend
 .env.example                 # шаблон переменных окружения
-ТЗ_УточненияДополнения.txt   # журнал решений и уточнений к ТЗ
 ```
 
 ## Быстрый старт (локально, без Docker)
