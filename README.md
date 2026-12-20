@@ -35,7 +35,8 @@ frontend/
   src/App.tsx                # интерфейс: форма, лоадер, карточки результата
   src/components/            # Loader, ResultCard
   src/api.ts                 # Axios-клиент и обработка ошибок
-  Dockerfile
+  Dockerfile                 # multi-stage: node:22-alpine -> nginx:1.27-alpine
+  nginx.conf                 # статика + прокси /analyze-site и /health
 docker-compose.yml           # backend + frontend
 .env.example                 # шаблон переменных окружения
 ```
@@ -86,6 +87,8 @@ npm run dev
 | `BACKEND_PORT` | порт backend на хосте (compose) | `8000` |
 | `FRONTEND_BIND` | адрес публикации frontend (compose) | `127.0.0.1` |
 | `FRONTEND_PORT` | порт frontend на хосте (compose) | `5173` |
+| `VITE_API_PROXY_TARGET` | цель прокси dev-сервера Vite (окружение или `frontend/.env`) | `http://localhost:8000` |
+| `VITE_DEV_HOST` | адрес dev-сервера Vite (окружение или `frontend/.env`) | `127.0.0.1` |
 | `PIP_INDEX_URL` | индекс PyPI при сборке образа | `https://pypi.org/simple` |
 
 ## Запуск в Docker
@@ -142,7 +145,7 @@ docker compose up -d --build
 | GET | `/health` | проверка живости |
 
 Эти ручки доступны только с localhost (или изнутри Docker-сети); публично
-проксируется только `/analyze-site`.
+проксируются только `/analyze-site` и `/health`.
 
 ## Особенности реализации
 
