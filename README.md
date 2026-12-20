@@ -83,6 +83,7 @@ npm run dev
 | `MIN_TEXT_CHARS` | минимум знаков для анализа (иначе JS-заглушка) | `80` |
 | `ALLOW_PRIVATE_URLS` | разрешить localhost/приватные IP | `false` |
 | `CORS_ORIGINS` | список origin через запятую или `*` | `*` |
+| `LOG_LEVEL` | уровень логирования backend | `INFO` |
 | `BACKEND_BIND` | адрес публикации backend (docker compose) | `127.0.0.1` |
 | `BACKEND_PORT` | порт backend на хосте (compose) | `8000` |
 | `FRONTEND_BIND` | адрес публикации frontend (compose) | `127.0.0.1` |
