@@ -7,11 +7,13 @@ export default defineConfig(({ mode }) => {
     process.env.VITE_API_PROXY_TARGET ||
     env.VITE_API_PROXY_TARGET ||
     'http://localhost:8000'
+  // Dev-сервер слушает только localhost, чтобы не оказаться в сети/интернете.
+  const devHost = process.env.VITE_DEV_HOST || env.VITE_DEV_HOST || '127.0.0.1'
 
   return {
     plugins: [react()],
     server: {
-      host: true,
+      host: devHost,
       port: 5173,
       strictPort: true,
       proxy: {

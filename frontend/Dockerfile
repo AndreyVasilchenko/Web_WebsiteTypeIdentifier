@@ -1,14 +1,23 @@
-# Frontend «Определитель типа сайта» (React + Vite, dev-сервер по ТЗ)
-FROM node:22-alpine
+# Frontend «Определитель типа сайта»: production-сборка + nginx.
+# Dev-сервер Vite (npm run dev) в контейнер не входит и наружу не публикуется.
+
+# --- Этап сборки ---
+FROM node:22-alpine AS build
 
 WORKDIR /app
 
-# Зависимости — отдельным слоем (кэшируется)
-COPY package.json package-lock.json* ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci
 
 COPY . .
+RUN npm run build
 
-EXPOSE 5173
+# --- Этап раздачи ---
+FROM nginx:1.27-alpine
 
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+CMD ["nginx", "-g", "daemon off;"]

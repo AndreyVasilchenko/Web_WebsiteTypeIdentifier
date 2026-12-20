@@ -10,8 +10,8 @@ services:
     env_file:
       - .env
     ports:
-      # По умолчанию 8000, как в ТЗ; на локальной машине порт занят — BACKEND_PORT=8010
-      - "${BACKEND_PORT:-8000}:8000"
+      # Только localhost: backend не публикуется в интернет (доступ через nginx)
+      - "${BACKEND_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     networks:
       default:
         # Фиксированный IP: Vite-прокси не зависит от DNS Docker
@@ -22,11 +22,9 @@ services:
     build: ./frontend
     image: andreyvvv/website-type-identifier-frontend:latest
     container_name: wti-frontend
-    environment:
-      # Vite проксирует /analyze-site на бэкенд внутри Docker-сети
-      VITE_API_PROXY_TARGET: http://172.31.250.10:8000
     ports:
-      - "${FRONTEND_PORT:-5173}:5173"
+      # nginx слушает 80 внутри контейнера; снаружи — FRONTEND_BIND/FRONTEND_PORT
+      - "${FRONTEND_BIND:-127.0.0.1}:${FRONTEND_PORT:-5173}:80"
     depends_on:
       - backend
     restart: unless-stopped

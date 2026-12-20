@@ -10,8 +10,8 @@
 
 | Что | Адрес |
 |---|---|
-| Frontend | http://194.36.177.199:5173 |
-| Backend (API + Swagger) | http://194.36.177.199:8000/docs |
+| Frontend | http://194.36.177.199/ |
+| Backend | только с localhost сервера (`127.0.0.1:8000`), наружу не публикуется |
 
 Проверено: `/health` → `{"status":"ok"}`; страница фронтенда отдаётся (HTTP 200);
 `POST /analyze-site` через публичный адрес вернул HTTP 200 и корректный JSON
@@ -27,8 +27,8 @@
 | Образ backend | `andreyvvv/website-type-identifier-backend:latest` (публичный) |
 | Digest backend | `sha256:1a5e7c8f3046ccb536cc68ce04d872b787efc699fac9689e59e508d0b0d77034` |
 | Образ frontend | `andreyvvv/website-type-identifier-frontend:latest` (публичный) |
-| Digest frontend | `sha256:45b0ba696a6f7eedcc4fd91be1895af3ffa76809e58080372da981caa837a269` |
-| Контейнеры | `wti-backend` (`8000:8000`), `wti-frontend` (`5173:5173`), `--restart unless-stopped` |
+| Digest frontend | `sha256:0a8212d61931b09b5c573911d3aa4443058eef2916340f753c806465b99cbe78` |
+| Контейнеры | `wti-backend` (`127.0.0.1:8000`, наружу закрыт), `wti-frontend` (`0.0.0.0:80`, nginx), `--restart unless-stopped` |
 | Логи | `docker compose logs -f backend|frontend` |
 
 ## Выполненные шаги
@@ -57,6 +57,37 @@ cd /opt/websitetypeidentifier
 docker compose pull
 docker compose up -d
 ```
+
+## Инцидент 2026-12-20 и переход на безопасную схему
+
+**Что произошло.** Публично открытый dev-сервер Vite на порту 5173 был атакован
+20.12.2026 в 07:38 UTC (4 запроса за 0,12 с через `__vite-browser-external`).
+Полезная нагрузка пыталась выполнить Node-код: собрать `id`/`whoami`, переменные
+окружения и файлы (`.env`, ключи, `.ssh`, `/etc/shadow`), записать дамп в
+`/app/vxrce_4bcd664334e4.txt` и затем удалить его.
+
+**Оценка.** В контейнере фронтенда ключей не было; хост чист (проверены
+`authorized_keys`, cron, процессы, `/tmp`, `/dev/shm`). Backend сканировался
+из интернета, но `/analyze-site` вызывался только нами. Лог атаки сохранён:
+`/root/incident-2026-12-20-vite.log` (25 КБ).
+
+**Что сделано.**
+- Атакованный контейнер остановлен; наружу он больше не поднимался.
+- Frontend переведён на production-сборку: multi-stage Dockerfile
+  (`node:22-alpine` → `nginx:1.27-alpine`), nginx раздаёт статику и проксирует
+  только `/analyze-site`.
+- Vite обновлён до `8.4.4`, `@vitejs/plugin-react` — до `6.3.1`; `npm audit` —
+  0 уязвимостей. Dev-сервер теперь слушает только `127.0.0.1`.
+- Backend больше не публикуется в интернет: `127.0.0.1:8000`.
+- Установлен и включён UFW: снаружи разрешены только 22 (SSH) и 80 (nginx);
+  в `DOCKER-USER` добавлен DROP для 5173/8000.
+- Образ frontend пересобран, опубликован и развёрнут; проверено: страница 200,
+  анализ 200, порты 5173/8000 снаружи недоступны.
+
+**Отступления от ТЗ (осознанные).** ТЗ требовало `npm run dev` в compose и
+проброс порта 8000 наружу. Ради безопасности dev-сервер заменён на nginx, а
+backend закрыт от интернета. Причины и решение зафиксированы в журнале
+уточнений (локально, в репозиторий не входит).
 
 ## Примечания
 

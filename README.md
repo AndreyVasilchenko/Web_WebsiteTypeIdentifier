@@ -82,7 +82,9 @@ npm run dev
 | `MIN_TEXT_CHARS` | минимум знаков для анализа (иначе JS-заглушка) | `80` |
 | `ALLOW_PRIVATE_URLS` | разрешить localhost/приватные IP | `false` |
 | `CORS_ORIGINS` | список origin через запятую или `*` | `*` |
+| `BACKEND_BIND` | адрес публикации backend (docker compose) | `127.0.0.1` |
 | `BACKEND_PORT` | порт backend на хосте (compose) | `8000` |
+| `FRONTEND_BIND` | адрес публикации frontend (compose) | `127.0.0.1` |
 | `FRONTEND_PORT` | порт frontend на хосте (compose) | `5173` |
 | `PIP_INDEX_URL` | индекс PyPI при сборке образа | `https://pypi.org/simple` |
 
@@ -92,11 +94,14 @@ npm run dev
 docker compose up -d --build
 ```
 
-- Frontend: `http://localhost:5173`
-- Backend: `http://localhost:8000` (документация Swagger — `http://localhost:8000/docs`)
+- Frontend: `http://localhost:5173` (production-сборка, nginx)
+- Backend: только с localhost — `http://localhost:8000` (по умолчанию) или
+  порт из `BACKEND_PORT` (локально в `.env` задан `8010`).
+  Swagger: `http://localhost:8010/docs`.
 
-Если порт 8000 на машине занят, задайте в `.env` `BACKEND_PORT=8010` — снаружи
-backend будет доступен на 8010, внутри контейнера останется 8000.
+Снаружи публикуется только nginx фронтенда; API доступен через него по пути
+`/analyze-site`. Dev-сервер Vite в контейнер не входит и наружу не публикуется
+(локально `npm run dev` слушает только `127.0.0.1`).
 
 ## API
 
@@ -136,8 +141,15 @@ backend будет доступен на 8010, внутри контейнера
 | POST | `/chat-json` | то же + необязательный `jsonStandard` |
 | GET | `/health` | проверка живости |
 
+Эти ручки доступны только с localhost (или изнутри Docker-сети); публично
+проксируется только `/analyze-site`.
+
 ## Особенности реализации
 
+- **Безопасность.** Frontend собирается в production-режиме и раздаётся nginx;
+  dev-сервер Vite никогда не публикуется наружу (инцидент 2026-12-20 описан в
+  `DEPLOY_REPORT.md`). Backend не публикуется в интернет, наружу открыт только
+  nginx. Vite обновлён до актуальной версии, `npm audit` чист.
 - **SSRF-защита:** разрешены только `http/https` и публичные IP; запросы к
   localhost/приватным адресам блокируются (отключается `ALLOW_PRIVATE_URLS=true`).
 - **Повторы:** LLM-запросы повторяются до 3 раз с задержкой; при невалидном JSON
@@ -149,7 +161,7 @@ backend будет доступен на 8010, внутри контейнера
 
 ## Деплой
 
-Сервис развёрнут на VPS: **http://194.36.177.199:5173**
+Сервис развёрнут на VPS: **http://194.36.177.199/**
 
 Подробности — в `DEPLOY_REPORT.md`, история разработки — в
 `ОПИСАНИЕ_ПРОЕКТА.md`.
